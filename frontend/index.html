@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NextTrack</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Unbounded:wght@400;700;900&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:       #080a0f;
+      --surface:  #0e1118;
+      --card:     #13171f;
+      --border:   #1e2430;
+      --accent:   #00f5a0;
+      --accent2:  #00b8ff;
+      --warn:     #ff4d6d;
+      --text:     #e8eaf0;
+      --muted:    #5a6478;
+      --mono:     'Space Mono', monospace;
+      --display:  'Unbounded', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Scanline overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 9999;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.04) 2px, rgba(0,0,0,0.04) 4px);
+      pointer-events: none;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 24px 40px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, var(--surface) 0%, #0a0e15 100%);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .logo {
+      font-family: var(--display);
+      font-size: 22px; font-weight: 900;
+      letter-spacing: -1px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .logo span { color: var(--muted); -webkit-text-fill-color: var(--muted); font-weight: 400; font-size: 12px; letter-spacing: 2px; display: block; }
+    .api-status {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; color: var(--muted); letter-spacing: 1px;
+    }
+    .api-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+      transition: background .3s;
+    }
+    .api-dot.online { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s infinite; }
+    .api-dot.offline { background: var(--warn); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* ── Equalizer bars ── */
+    .eq-bars { display: flex; align-items: flex-end; gap: 3px; height: 24px; }
+    .eq-bars span {
+      width: 3px; background: var(--accent); border-radius: 2px;
+      animation: eq var(--d) ease-in-out infinite alternate;
+      opacity: 0.7;
+    }
+    @keyframes eq { from{height:4px} to{height:var(--h)} }
+
+    /* ── Layout ── */
+    .layout { display: flex; min-height: calc(100vh - 73px); }
+
+    /* ── Sidebar ── */
+    nav {
+      width: 220px; flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 32px 0;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .nav-section {
+      padding: 8px 24px 4px;
+      font-size: 10px; color: var(--muted);
+      letter-spacing: 2px; text-transform: uppercase;
+    }
+    .nav-btn {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 24px;
+      cursor: pointer; border: none; background: none;
+      color: var(--muted); font-family: var(--mono); font-size: 12px;
+      text-align: left; width: 100%;
+      transition: all .2s; position: relative; letter-spacing: .5px;
+    }
+    .nav-btn:hover { color: var(--text); background: rgba(255,255,255,.03); }
+    .nav-btn.active {
+      color: var(--accent);
+      background: linear-gradient(90deg, rgba(0,245,160,.08) 0%, transparent 100%);
+    }
+    .nav-btn.active::before {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+      width: 2px; background: var(--accent);
+    }
+    .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+    /* ── Main content ── */
+    main {
+      flex: 1; padding: 40px;
+      overflow-y: auto; max-height: calc(100vh - 73px);
+    }
+
+    /* ── Pages ── */
+    .page { display: none; animation: fadeUp .3s ease; }
+    .page.active { display: block; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+
+    .page-title {
+      font-family: var(--display);
+      font-size: 26px; font-weight: 700;
+      letter-spacing: -1px; margin-bottom: 4px;
+    }
+    .page-sub { color: var(--muted); font-size: 12px; margin-bottom: 32px; letter-spacing: .5px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card-title {
+      font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 16px;
+    }
+
+    /* ── Grid ── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
+
+    /* ── Song card ── */
+    .song-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      transition: all .2s; cursor: default;
+      position: relative; overflow: hidden;
+    }
+    .song-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(0,245,160,.08);
+    }
+    .song-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      opacity: 0; transition: opacity .2s;
+    }
+    .song-card:hover::before { opacity: 1; }
+    .song-title { font-family: var(--display); font-size: 13px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-artist { color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+    .song-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag {
+      padding: 2px 8px; border-radius: 4px; font-size: 10px;
+      letter-spacing: .5px; text-transform: uppercase;
+    }
+    .tag-mood  { background: rgba(0,245,160,.1);  color: var(--accent); }
+    .tag-genre { background: rgba(0,184,255,.1);  color: var(--accent2); }
+    .song-bars { display: flex; gap: 6px; margin-top: 10px; }
+    .bar-item { flex: 1; }
+    .bar-label { font-size: 9px; color: var(--muted); letter-spacing: .5px; margin-bottom: 2px; text-transform: uppercase; }
+    .bar-track { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .6s ease; }
+    .song-id-badge {
+      position: absolute; top: 12px; left: 12px;
+      font-size: 10px; color: var(--muted);
+      background: var(--surface); padding: 2px 6px; border-radius: 4px;
+    }
+
+    /* ── Forms ── */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+    .field input, .field select {
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--mono); font-size: 13px;
+      padding: 10px 14px; border-radius: 8px;
+      outline: none; transition: border-color .2s;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .field input::placeholder { color: var(--muted); }
+    .field select option { background: var(--card); }
+    .range-row { display: flex; align-items: center; gap: 10px; }
+    .field input[type=range] { padding: 0; background: none; border: none; flex: 1; accent-color: var(--accent); }
+    .range-val { width: 36px; text-align: right; color: var(--accent); font-size: 12px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px; border-radius: 8px;
+      font-family: var(--mono); font-size: 12px; font-weight: 700;
+      cursor: pointer; border: none; transition: all .2s;
+      letter-spacing: .5px;
+    }
+    .btn-primary {
+      background: var(--accent); color: var(--bg);
+    }
+    .btn-primary:hover { background: #00e090; box-shadow: 0 0 20px rgba(0,245,160,.3); transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent; color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .btn-secondary:hover { background: rgba(0,245,160,.08); }
+    .btn-danger { background: rgba(255,77,109,.15); color: var(--warn); border: 1px solid rgba(255,77,109,.3); }
+    .btn-danger:hover { background: rgba(255,77,109,.25); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; transform: none !important; }
+
+    /* ── Results list ── */
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+
+    /* ── History table ── */
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left; padding: 10px 14px;
+      font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); border-bottom: 1px solid var(--border);
+    }
+    td { padding: 12px 14px; border-bottom: 1px solid rgba(30,36,48,.5); font-size: 12px; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+    .pill {
+      display: inline-block; padding: 2px 10px; border-radius: 20px;
+      font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
+    }
+    .pill-green { background: rgba(0,245,160,.1); color: var(--accent); }
+    .pill-blue  { background: rgba(0,184,255,.1);  color: var(--accent2); }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 32px; right: 32px; z-index: 9998;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast-item {
+      padding: 12px 20px; border-radius: 8px;
+      font-size: 12px; font-family: var(--mono);
+      animation: toastIn .3s ease;
+      max-width: 320px;
+    }
+    .toast-ok  { background: rgba(0,245,160,.15); border: 1px solid rgba(0,245,160,.3); color: var(--accent); }
+    .toast-err { background: rgba(255,77,109,.15); border: 1px solid rgba(255,77,109,.3); color: var(--warn); }
+    @keyframes toastIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:translateX(0)} }
+
+    /* ── Stat chips ── */
+    .stats-row { display: flex; gap: 16px; margin-bottom: 28px; }
+    .stat-chip {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px 20px; flex: 1;
+    }
+    .stat-num { font-family: var(--display); font-size: 28px; font-weight: 700; color: var(--accent); }
+    .stat-label { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+
+    /* ── Empty state ── */
+    .empty {
+      text-align: center; padding: 60px 20px;
+      color: var(--muted); font-size: 12px;
+    }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: .3; }
+    .empty-text { letter-spacing: .5px; }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      animation: spin .6s linear infinite;
+    }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    /* ── Recommendation result ── */
+    .rec-badge {
+      position: absolute; top: 12px; right: 12px;
+      background: linear-gradient(135deg, rgba(0,245,160,.2), rgba(0,184,255,.2));
+      border: 1px solid rgba(0,245,160,.3);
+      padding: 2px 8px; border-radius: 4px;
+      font-size: 10px; color: var(--accent);
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    NextTrack
+    <span>MUSIC RECOMMENDATION API</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:24px;">
+    <div class="eq-bars" id="eqBars"></div>
+    <div class="api-status">
+      <div class="api-dot" id="apiDot"></div>
+      <span id="apiStatusText">CONNECTING...</span>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Sidebar -->
+  <nav>
+    <div class="nav-section">Catalogue</div>
+    <button class="nav-btn active" onclick="showPage('songs')" data-page="songs">
+      <span class="nav-icon">🎵</span> Songs
+    </button>
+    <button class="nav-btn" onclick="showPage('add-song')" data-page="add-song">
+      <span class="nav-icon">＋</span> Add Song
+    </button>
+
+    <div class="nav-section" style="margin-top:8px;">Recommend</div>
+    <button class="nav-btn" onclick="showPage('rec-mood')" data-page="rec-mood">
+      <span class="nav-icon">🎭</span> By Mood
+    </button>
+    <button class="nav-btn" onclick="showPage('rec-similar')" data-page="rec-similar">
+      <span class="nav-icon">🔗</span> Similar Songs
+    </button>
+    <button class="nav-btn" onclick="showPage('rec-next')" data-page="rec-next">
+      <span class="nav-icon">⏭️</span> Next Track
+    </button>
+
+    <div class="nav-section" id="spotifyNavSection" style="margin-top:8px;display:none;">Spotify</div>
+    <button class="nav-btn" id="spotifyNavBtn" onclick="showPage('spotify')" data-page="spotify" style="display:none;">
+      <span class="nav-icon">🟢</span> Import
+    </button>
+  </nav>
+
+  <!-- Main -->
+  <main>
+
+    <!-- ── SONGS PAGE ── -->
+    <div id="page-songs" class="page active">
+      <div class="page-title">Song Catalogue</div>
+      <div class="page-sub">All songs in the NextTrack database</div>
+      <div class="stats-row">
+        <div class="stat-chip"><div class="stat-num" id="totalSongs">—</div><div class="stat-label">Total Songs</div></div>
+        <div class="stat-chip"><div class="stat-num" id="totalGenres">—</div><div class="stat-label">Genres</div></div>
+        <div class="stat-chip"><div class="stat-num" id="totalMoods">—</div><div class="stat-label">Moods</div></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:16px;">
+        <input id="songSearch" type="text" placeholder="Search by title or artist... (press Enter)"
+          style="background:var(--card);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:13px;padding:10px 16px;border-radius:8px;outline:none;flex:1;transition:border-color .2s;"
+          onkeydown="if(event.key==='Enter')searchSongs()" onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'"/>
+        <button class="btn" onclick="searchSongs()">Search</button>
+        <button class="btn btn-secondary" onclick="clearSearch()">✕ Clear</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <span id="songPageInfo" style="font-size:11px;color:var(--muted);letter-spacing:1px;"></span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary" id="btnPrev" onclick="changePage(-1)" disabled>← Prev</button>
+          <button class="btn btn-secondary" id="btnNext" onclick="changePage(1)">Next →</button>
+        </div>
+      </div>
+      <div id="songsGrid" class="results-grid"></div>
+      <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:16px;gap:8px;">
+        <button class="btn btn-secondary" id="btnPrev2" onclick="changePage(-1)" disabled>← Prev</button>
+        <button class="btn btn-secondary" id="btnNext2" onclick="changePage(1)">Next →</button>
+      </div>
+    </div>
+
+    <!-- ── ADD SONG PAGE ── -->
+    <div id="page-add-song" class="page">
+      <div class="page-title">Add New Song</div>
+      <div class="page-sub">Populate the catalogue with a new track</div>
+      <div class="card">
+        <div class="card-title">Track Details</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Title *</label>
+            <input id="f-title" type="text" placeholder="e.g. Blinding Lights"/>
+          </div>
+          <div class="field">
+            <label>Artist *</label>
+            <input id="f-artist" type="text" placeholder="e.g. The Weeknd"/>
+          </div>
+          <div class="field">
+            <label>Genre *</label>
+            <select id="f-genre">
+              <option value="">Select genre…</option>
+              <option>Acoustic</option><option>Afrobeat</option><option>Alt Rock</option><option>Alternative</option><option>Ambient</option><option>Anime</option><option>Black Metal</option><option>Bluegrass</option><option>Blues</option><option>Brazil</option><option>Breakbeat</option><option>British</option><option>Cantopop</option><option>Chicago House</option><option>Children</option><option>Chill</option><option>Classical</option><option>Club</option><option>Comedy</option><option>Country</option><option>Dance</option><option>Dancehall</option><option>Death Metal</option><option>Deep House</option><option>Detroit Techno</option><option>Disco</option><option>Disney</option><option>Drum And Bass</option><option>Dub</option><option>Dubstep</option><option>Edm</option><option>Electro</option><option>Electronic</option><option>Emo</option><option>Folk</option><option>Forro</option><option>French</option><option>Funk</option><option>Garage</option><option>German</option><option>Gospel</option><option>Goth</option><option>Grindcore</option><option>Groove</option><option>Grunge</option><option>Guitar</option><option>Happy</option><option>Hard Rock</option><option>Hardcore</option><option>Hardstyle</option><option>Heavy Metal</option><option>Hip Hop</option><option>Honky Tonk</option><option>House</option><option>Idm</option><option>Indian</option><option>Indie</option><option>Indie Pop</option><option>Industrial</option><option>Iranian</option><option>J Dance</option><option>J Idol</option><option>J Pop</option><option>J Rock</option><option>Jazz</option><option>K Pop</option><option>Kids</option><option>Latin</option><option>Latino</option><option>Malay</option><option>Mandopop</option><option>Metal</option><option>Metalcore</option><option>Minimal Techno</option><option>Mpb</option><option>New Age</option><option>Opera</option><option>Pagode</option><option>Party</option><option>Piano</option><option>Pop</option><option>Pop Film</option><option>Power Pop</option><option>Progressive House</option><option>Psych Rock</option><option>Punk</option><option>Punk Rock</option><option>R N B</option><option>Reggae</option><option>Reggaeton</option><option>Rock</option><option>Rock N Roll</option><option>Rockabilly</option><option>Romance</option><option>Sad</option><option>Salsa</option><option>Samba</option><option>Sertanejo</option><option>Show Tunes</option><option>Singer Songwriter</option><option>Ska</option><option>Sleep</option><option>Songwriter</option><option>Soul</option><option>Spanish</option><option>Study</option><option>Swedish</option><option>Synth Pop</option><option>Tango</option><option>Techno</option><option>Trance</option><option>Trip Hop</option><option>Turkish</option><option>World Music</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Mood *</label>
+            <select id="f-mood">
+              <option value="">Select mood…</option>
+              <option>happy</option><option>sad</option>
+              <option>energetic</option><option>calm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Tempo (BPM) *</label>
+            <div class="range-row">
+              <input id="f-tempo" type="range" min="40" max="200" value="120" oninput="document.getElementById('v-tempo').textContent=this.value"/>
+              <span class="range-val" id="v-tempo">120</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Popularity (0–100)</label>
+            <div class="range-row">
+              <input id="f-pop" type="range" min="0" max="100" value="50" oninput="document.getElementById('v-pop').textContent=this.value"/>
+              <span class="range-val" id="v-pop">50</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Energy (0.0–1.0)</label>
+            <div class="range-row">
+              <input id="f-energy" type="range" min="0" max="100" value="70" oninput="document.getElementById('v-energy').textContent=(this.value/100).toFixed(2)"/>
+              <span class="range-val" id="v-energy">0.70</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Danceability (0.0–1.0)</label>
+            <div class="range-row">
+              <input id="f-dance" type="range" min="0" max="100" value="60" oninput="document.getElementById('v-dance').textContent=(this.value/100).toFixed(2)"/>
+              <span class="range-val" id="v-dance">0.60</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Valence (0.0–1.0)</label>
+            <div class="range-row">
+              <input id="f-valence" type="range" min="0" max="100" value="50" oninput="document.getElementById('v-valence').textContent=(this.value/100).toFixed(2)"/>
+              <span class="range-val" id="v-valence">0.50</span>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:20px;display:flex;gap:12px;">
+          <button class="btn btn-primary" onclick="addSong()" id="addBtn">＋ Add Song</button>
+          <button class="btn btn-secondary" onclick="clearAddForm()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── REC MOOD PAGE ── -->
+    <div id="page-rec-mood" class="page">
+      <div class="page-title">Recommend by Mood</div>
+      <div class="page-sub">Get songs that match a vibe</div>
+      <div class="card">
+        <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr auto;">
+          <div class="field">
+            <label>Mood</label>
+            <select id="rm-mood">
+              <option value="">Select mood…</option>
+              <option>happy</option><option>sad</option>
+              <option>energetic</option><option>calm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Genre (optional)</label>
+            <select id="rm-genre">
+              <option value="">Any genre</option>
+              <option>Acoustic</option><option>Afrobeat</option><option>Alt Rock</option><option>Alternative</option><option>Ambient</option><option>Anime</option><option>Black Metal</option><option>Bluegrass</option><option>Blues</option><option>Brazil</option><option>Breakbeat</option><option>British</option><option>Cantopop</option><option>Chicago House</option><option>Children</option><option>Chill</option><option>Classical</option><option>Club</option><option>Comedy</option><option>Country</option><option>Dance</option><option>Dancehall</option><option>Death Metal</option><option>Deep House</option><option>Detroit Techno</option><option>Disco</option><option>Disney</option><option>Drum And Bass</option><option>Dub</option><option>Dubstep</option><option>Edm</option><option>Electro</option><option>Electronic</option><option>Emo</option><option>Folk</option><option>Forro</option><option>French</option><option>Funk</option><option>Garage</option><option>German</option><option>Gospel</option><option>Goth</option><option>Grindcore</option><option>Groove</option><option>Grunge</option><option>Guitar</option><option>Happy</option><option>Hard Rock</option><option>Hardcore</option><option>Hardstyle</option><option>Heavy Metal</option><option>Hip Hop</option><option>Honky Tonk</option><option>House</option><option>Idm</option><option>Indian</option><option>Indie</option><option>Indie Pop</option><option>Industrial</option><option>Iranian</option><option>J Dance</option><option>J Idol</option><option>J Pop</option><option>J Rock</option><option>Jazz</option><option>K Pop</option><option>Kids</option><option>Latin</option><option>Latino</option><option>Malay</option><option>Mandopop</option><option>Metal</option><option>Metalcore</option><option>Minimal Techno</option><option>Mpb</option><option>New Age</option><option>Opera</option><option>Pagode</option><option>Party</option><option>Piano</option><option>Pop</option><option>Pop Film</option><option>Power Pop</option><option>Progressive House</option><option>Psych Rock</option><option>Punk</option><option>Punk Rock</option><option>R N B</option><option>Reggae</option><option>Reggaeton</option><option>Rock</option><option>Rock N Roll</option><option>Rockabilly</option><option>Romance</option><option>Sad</option><option>Salsa</option><option>Samba</option><option>Sertanejo</option><option>Show Tunes</option><option>Singer Songwriter</option><option>Ska</option><option>Sleep</option><option>Songwriter</option><option>Soul</option><option>Spanish</option><option>Study</option><option>Swedish</option><option>Synth Pop</option><option>Tango</option><option>Techno</option><option>Trance</option><option>Trip Hop</option><option>Turkish</option><option>World Music</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Limit</label>
+            <input id="rm-limit" type="number" value="5" min="1" max="20"/>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <button class="btn btn-primary" onclick="recByMood()" id="moodBtn">Get Picks</button>
+          </div>
+        </div>
+      </div>
+      <div id="moodResults"></div>
+    </div>
+
+    <!-- ── REC SIMILAR PAGE ── -->
+    <div id="page-rec-similar" class="page">
+      <div class="page-title">Similar Songs</div>
+      <div class="page-sub">Find tracks with matching audio DNA</div>
+      <div class="card">
+        <div style="display:flex;gap:12px;align-items:flex-end;">
+          <div class="field" style="flex:1;position:relative;">
+            <label>Search for a seed track</label>
+            <input id="sim-search" type="text" placeholder="Type a song or artist name..."
+              autocomplete="off"
+              oninput="simSearchInput()"
+              onkeydown="simSearchKey(event)"
+              onfocus="this.style.borderColor='var(--accent)'"
+              onblur="setTimeout(()=>document.getElementById('simDropdown').style.display='none',150)"/>
+            <input id="sim-id" type="hidden" value=""/>
+            <div id="simDropdown"
+              style="display:none;position:absolute;top:100%;left:0;right:0;z-index:300;
+                     background:var(--card);border:1px solid var(--accent);border-top:none;
+                     border-radius:0 0 8px 8px;max-height:220px;overflow-y:auto;"></div>
+          </div>
+          <div class="field" style="width:100px;">
+            <label>Limit</label>
+            <input id="sim-limit" type="number" value="5" min="1" max="20"/>
+          </div>
+          <button class="btn btn-primary" onclick="recSimilar()" id="simBtn">Find Similar</button>
+        </div>
+        <div id="seedSongInfo" style="margin-top:12px;min-height:20px;"></div>
+      </div>
+      <div id="similarResults"></div>
+    </div>
+
+    <!-- ── NEXT TRACK PAGE ── -->
+    <div id="page-rec-next" class="page">
+      <div class="page-title">Next Track</div>
+      <div class="page-sub">Provide your recent tracks — get back the best next one. Nothing is stored.</div>
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-title">Recent Tracks <span style="color:var(--muted);font-weight:400;font-size:11px;">(add up to 5)</span></div>
+
+        <!-- Track search input -->
+        <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:12px;">
+          <div class="field" style="flex:1;position:relative;">
+            <label>Search & add a track</label>
+            <input id="nt-search" type="text" placeholder="Type a song or artist name..."
+              autocomplete="off"
+              oninput="ntSearchInput()"
+              onkeydown="ntSearchKey(event)"
+              onfocus="this.style.borderColor='var(--accent)'"
+              onblur="setTimeout(()=>document.getElementById('ntDropdown').style.display='none',150)"/>
+            <div id="ntDropdown"
+              style="display:none;position:absolute;top:100%;left:0;right:0;z-index:300;
+                     background:var(--card);border:1px solid var(--accent);border-top:none;
+                     border-radius:0 0 8px 8px;max-height:220px;overflow-y:auto;"></div>
+          </div>
+        </div>
+
+        <!-- Selected tracks list -->
+        <div id="ntSelectedTracks" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;min-height:20px;">
+          <div style="color:var(--muted);font-size:11px;font-style:italic;">No tracks added yet — search above to add some</div>
+        </div>
+
+        <!-- Preference params -->
+        <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr auto;margin-top:8px;">
+          <div class="field">
+            <label>Mood filter (optional)</label>
+            <select id="nt-mood">
+              <option value="">Any mood</option>
+              <option>happy</option><option>sad</option>
+              <option>energetic</option><option>calm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Genre filter (optional)</label>
+            <select id="nt-genre">
+              <option value="">Any genre</option>
+              <option>Acoustic</option><option>Afrobeat</option><option>Alt Rock</option><option>Alternative</option><option>Ambient</option><option>Anime</option><option>Black Metal</option><option>Bluegrass</option><option>Blues</option><option>Brazil</option><option>Breakbeat</option><option>British</option><option>Cantopop</option><option>Chicago House</option><option>Children</option><option>Chill</option><option>Classical</option><option>Club</option><option>Comedy</option><option>Country</option><option>Dance</option><option>Dancehall</option><option>Death Metal</option><option>Deep House</option><option>Detroit Techno</option><option>Disco</option><option>Disney</option><option>Drum And Bass</option><option>Dub</option><option>Dubstep</option><option>Edm</option><option>Electro</option><option>Electronic</option><option>Emo</option><option>Folk</option><option>Forro</option><option>French</option><option>Funk</option><option>Garage</option><option>German</option><option>Gospel</option><option>Goth</option><option>Grindcore</option><option>Groove</option><option>Grunge</option><option>Guitar</option><option>Happy</option><option>Hard Rock</option><option>Hardcore</option><option>Hardstyle</option><option>Heavy Metal</option><option>Hip Hop</option><option>Honky Tonk</option><option>House</option><option>Idm</option><option>Indian</option><option>Indie</option><option>Indie Pop</option><option>Industrial</option><option>Iranian</option><option>J Dance</option><option>J Idol</option><option>J Pop</option><option>J Rock</option><option>Jazz</option><option>K Pop</option><option>Kids</option><option>Latin</option><option>Latino</option><option>Malay</option><option>Mandopop</option><option>Metal</option><option>Metalcore</option><option>Minimal Techno</option><option>Mpb</option><option>New Age</option><option>Opera</option><option>Pagode</option><option>Party</option><option>Piano</option><option>Pop</option><option>Pop Film</option><option>Power Pop</option><option>Progressive House</option><option>Psych Rock</option><option>Punk</option><option>Punk Rock</option><option>R N B</option><option>Reggae</option><option>Reggaeton</option><option>Rock</option><option>Rock N Roll</option><option>Rockabilly</option><option>Romance</option><option>Sad</option><option>Salsa</option><option>Samba</option><option>Sertanejo</option><option>Show Tunes</option><option>Singer Songwriter</option><option>Ska</option><option>Sleep</option><option>Songwriter</option><option>Soul</option><option>Spanish</option><option>Study</option><option>Swedish</option><option>Synth Pop</option><option>Tango</option><option>Techno</option><option>Trance</option><option>Trip Hop</option><option>Turkish</option><option>World Music</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Limit</label>
+            <input id="nt-limit" type="number" value="5" min="1" max="20"/>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <button class="btn btn-primary" onclick="recNextTrack()" id="ntBtn">⏭ Get Next</button>
+          </div>
+        </div>
+      </div>
+      <div id="ntResults"></div>
+    </div>
+
+    <!-- ── SPOTIFY PAGE ── -->
+    <div id="page-spotify" class="page">
+      <div class="page-title">Spotify Import</div>
+      <div class="page-sub">Search Spotify and import real tracks into your catalogue</div>
+
+      <div class="card" style="margin-bottom:20px;border-color:rgba(29,185,84,.3);background:linear-gradient(135deg,rgba(29,185,84,.06),rgba(0,0,0,0));">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+          <div style="width:10px;height:10px;border-radius:50%;background:#1db954;box-shadow:0 0 8px #1db954;" id="spotifyStatusDot"></div>
+          <span style="font-size:11px;letter-spacing:1px;color:var(--muted);" id="spotifyStatusText">CHECKING...</span>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-end;">
+          <div class="field" style="flex:1;">
+            <label>Search Spotify</label>
+            <input id="sp-query" type="text" placeholder="e.g. Daft Punk, Blinding Lights, chill jazz..." onkeydown="if(event.key==='Enter')spotifySearch()"/>
+          </div>
+          <button class="btn" style="background:#1db954;color:#000;font-weight:700;" onclick="spotifySearch()" id="spSearchBtn">Search</button>
+        </div>
+      </div>
+
+      <div id="spotifyResults"></div>
+
+      <!-- Import modal overlay -->
+      <div id="importOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center;">
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px;width:500px;max-width:95vw;max-height:90vh;overflow-y:auto;">
+          <div style="display:flex;align-items:center;gap:16px;margin-bottom:24px;">
+            <img id="imp-art" src="" style="width:64px;height:64px;border-radius:8px;object-fit:cover;" onerror="this.style.display='none'"/>
+            <div>
+              <div id="imp-title" style="font-family:var(--display);font-size:16px;font-weight:700;"></div>
+              <div id="imp-artist" style="color:var(--muted);font-size:12px;margin-top:2px;"></div>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:12px;">
+            Assign Audio Features &amp; Tags
+          </div>
+          <div class="form-grid" style="margin-bottom:16px;">
+            <div class="field">
+              <label>Genre *</label>
+              <select id="imp-genre">
+                <option value="">Select…</option>
+                <option>Pop</option><option>Hip-Hop</option><option>R&B</option>
+                <option>Rock</option><option>Indie Rock</option><option>Electronic</option>
+                <option>Chill</option><option>Jazz</option><option>Classical</option>
+                <option>Synthpop</option><option>Indie Folk</option><option>Soul</option><option>Alternative</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Mood *</label>
+              <select id="imp-mood">
+                <option value="">Select…</option>
+                <option>happy</option><option>sad</option>
+                <option>energetic</option><option>calm</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:20px;">
+            <div class="field"><label>Tempo (BPM)</label>
+              <div class="range-row"><input id="imp-tempo" type="range" min="40" max="200" value="120" oninput="document.getElementById('iv-tempo').textContent=this.value"/><span class="range-val" id="iv-tempo">120</span></div>
+            </div>
+            <div class="field"><label>Energy</label>
+              <div class="range-row"><input id="imp-energy" type="range" min="0" max="100" value="70" oninput="document.getElementById('iv-energy').textContent=(this.value/100).toFixed(2)"/><span class="range-val" id="iv-energy">0.70</span></div>
+            </div>
+            <div class="field"><label>Danceability</label>
+              <div class="range-row"><input id="imp-dance" type="range" min="0" max="100" value="60" oninput="document.getElementById('iv-dance').textContent=(this.value/100).toFixed(2)"/><span class="range-val" id="iv-dance">0.60</span></div>
+            </div>
+            <div class="field"><label>Valence (musical positiveness)</label>
+              <div class="range-row"><input id="imp-valence" type="range" min="0" max="100" value="50" oninput="document.getElementById('iv-valence').textContent=(this.value/100).toFixed(2)"/><span class="range-val" id="iv-valence">0.50</span></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn btn-primary" onclick="confirmImport()" id="confirmBtn" style="flex:1;">Import Track</button>
+            <button class="btn btn-secondary" onclick="closeImport()">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast container -->
+<div id="toast"></div>
+
+<script>
+const API = ''; // Served from the same FastAPI server — no host needed
+// ── Equalizer bars ─────────────────────────────────────────
+(function buildEq() {
+  const el = document.getElementById('eqBars');
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('span');
+    const h = 6 + Math.random() * 18;
+    s.style.cssText = `--h:${h}px;--d:${(0.4+Math.random()*0.6).toFixed(2)}s`;
+    el.appendChild(s);
+  }
+})();
+
+// ── API health check ────────────────────────────────────────
+async function checkAPI() {
+  try {
+    const r = await fetch(`/songs/count`, { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      document.getElementById('apiDot').className = 'api-dot online';
+      document.getElementById('apiStatusText').textContent = 'API ONLINE';
+    }
+  } catch {
+    document.getElementById('apiDot').className = 'api-dot offline';
+    document.getElementById('apiStatusText').textContent = 'API OFFLINE';
+  }
+}
+checkAPI();
+setInterval(checkAPI, 60000);
+
+// ── Navigation ──────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`page-${id}`).classList.add('active');
+  document.querySelector(`[data-page="${id}"]`).classList.add('active');
+  if (id === 'songs') loadSongs();
+}
+
+// ── Toast ───────────────────────────────────────────────────
+function toast(msg, type = 'ok') {
+  const el = document.createElement('div');
+  el.className = `toast-item toast-${type}`;
+  el.textContent = (type === 'ok' ? '✓ ' : '✗ ') + msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.style.opacity = '0', 2800);
+  setTimeout(() => el.remove(), 3100);
+}
+
+// ── Render song card ─────────────────────────────────────────
+function songCard(s, badge = null) {
+  const cardId = `card-${s.id}-${Math.random().toString(36).slice(2,7)}`;
+  return `
+    <div class="song-card" id="${cardId}">
+      <span class="song-id-badge">#${s.id}</span>
+      ${badge ? `<span class="rec-badge">${badge}</span>` : ''}
+      ${s.album_art ? `<img src="${s.album_art}" style="width:100%;height:100px;object-fit:cover;border-radius:6px;margin-bottom:10px;" onerror="this.style.display='none'"/>` : ''}
+      <div class="song-title" style="padding-top:20px;">${s.title}</div>
+      <div class="song-artist">${s.artist}${s.album ? ` · <span style="color:var(--muted)">${s.album}</span>` : ''}</div>
+      <div class="song-tags">
+        <span class="tag tag-mood">${s.mood}</span>
+        <span class="tag tag-genre">${s.genre}</span>
+      </div>
+      <div class="song-bars">
+        <div class="bar-item">
+          <div class="bar-label">Energy</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${s.energy*100}%"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-label">Dance</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${s.danceability*100}%"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-label">Valence</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${s.valence*100}%"></div></div>
+        </div>
+      </div>
+      <div style="margin-top:10px;font-size:10px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;">
+        <span>${Math.round(s.tempo)} BPM &nbsp;·&nbsp; Pop. ${s.popularity}</span>
+      </div>
+      ${s.spotify_id ? `
+      <button
+        onclick="openPreviewModal('${s.spotify_id}', '${s.title.replace(/'/g,"\\'")}', '${s.artist.replace(/'/g,"\\'")}' )"
+        style="margin-top:10px;width:100%;background:none;border:1px solid #1db954;color:#1db954;
+               font-family:var(--mono);font-size:11px;padding:7px;border-radius:6px;cursor:pointer;
+               transition:background .2s,color .2s;display:flex;align-items:center;justify-content:center;gap:6px;"
+        onmouseover="this.style.background='#1db954';this.style.color='#000'"
+        onmouseout="this.style.background='none';this.style.color='#1db954'">
+        <span style="font-size:13px;">▶</span> Preview on Spotify
+      </button>` : ''}
+    </div>`;
+}
+
+function openPreviewModal(spotifyId, title, artist) {
+  document.getElementById('previewModalTitle').textContent  = title;
+  document.getElementById('previewModalArtist').textContent = artist;
+  document.getElementById('previewModalEmbed').innerHTML = `
+    <iframe
+      src="https://open.spotify.com/embed/track/${spotifyId}?utm_source=generator&theme=0"
+      width="100%" height="152" frameBorder="0"
+      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+      loading="lazy"
+      style="border-radius:12px;">
+    </iframe>`;
+  const backdrop = document.getElementById('previewModalBackdrop');
+  const modal    = document.getElementById('previewModal');
+  backdrop.style.display = 'block';
+  modal.style.display    = 'flex';
+  requestAnimationFrame(() => {
+    backdrop.style.opacity = '1';
+    modal.style.opacity    = '1';
+  });
+}
+
+function closePreviewModal() {
+  const backdrop = document.getElementById('previewModalBackdrop');
+  const modal    = document.getElementById('previewModal');
+  backdrop.style.opacity = '0';
+  modal.style.opacity    = '0';
+  setTimeout(() => {
+    backdrop.style.display = 'none';
+    modal.style.display    = 'none';
+    document.getElementById('previewModalEmbed').innerHTML = '';
+  }, 200);
+}
+
+function emptyState(msg) {
+  return `<div class="empty"><div class="empty-icon">🎵</div><div class="empty-text">${msg}</div></div>`;
+}
+
+// ── Load songs ───────────────────────────────────────────────
+// ── Pagination state ─────────────────────────────────────────
+let currentPage = 0;
+const PAGE_SIZE  = 50;
+let currentSearch = '';
+
+async function loadSongs(page = 0) {
+  currentPage = page;
+  const grid  = document.getElementById('songsGrid');
+  grid.innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+  const skip  = page * PAGE_SIZE;
+  const url   = currentSearch
+    ? `${API}/songs/search/by-title?q=${encodeURIComponent(currentSearch)}&skip=${skip}&limit=${PAGE_SIZE}`
+    : `${API}/songs/?skip=${skip}&limit=${PAGE_SIZE}`;
+  try {
+    const [songsRes, countRes] = await Promise.all([
+      fetch(url),
+      fetch(`${API}/songs/count`)
+    ]);
+    const songs = await songsRes.json();
+    const stats = await countRes.json();
+    renderSongs(songs, stats, page);
+  } catch {
+    grid.innerHTML = emptyState('Could not reach API. Is uvicorn running?');
+  }
+}
+
+function renderSongs(songs, stats, page) {
+  const grid = document.getElementById('songsGrid');
+  if (!songs.length) { grid.innerHTML = emptyState('No songs found.'); return; }
+  grid.innerHTML = songs.map(s => songCard(s)).join('');
+
+  // Update stats
+  if (stats) {
+    document.getElementById('totalSongs').textContent = stats.total.toLocaleString();
+    document.getElementById('totalGenres').textContent = stats.genres;
+    document.getElementById('totalMoods').textContent  = stats.moods;
+  }
+
+  // Update pagination info and buttons
+  const skip  = page * PAGE_SIZE;
+  const from  = skip + 1;
+  const to    = skip + songs.length;
+  const total = stats ? stats.total : '?';
+  const info  = currentSearch
+    ? `Showing ${from}–${to} results for "${currentSearch}"`
+    : `Showing ${from}–${to} of ${total.toLocaleString()} songs`;
+
+  ['songPageInfo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = info;
+  });
+
+  const hasPrev = page > 0;
+  const hasNext = songs.length === PAGE_SIZE;
+  ['btnPrev','btnPrev2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !hasPrev;
+  });
+  ['btnNext','btnNext2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !hasNext;
+  });
+
+  // Scroll to top of grid on page change
+  grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function changePage(dir) {
+  const next = currentPage + dir;
+  if (next < 0) return;
+  loadSongs(next);
+}
+
+function searchSongs() {
+  currentSearch = document.getElementById('songSearch').value.trim();
+  loadSongs(0);
+}
+
+function clearSearch() {
+  currentSearch = '';
+  document.getElementById('songSearch').value = '';
+  loadSongs(0);
+}
+
+// Keep filterSongs as alias so nothing else breaks
+function filterSongs() { searchSongs(); }
+
+// ── Add song ─────────────────────────────────────────────────
+async function addSong() {
+  const title  = document.getElementById('f-title').value.trim();
+  const artist = document.getElementById('f-artist').value.trim();
+  const genre  = document.getElementById('f-genre').value;
+  const mood   = document.getElementById('f-mood').value;
+  if (!title || !artist || !genre || !mood) { toast('Please fill in all required fields.', 'err'); return; }
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true; btn.textContent = 'Adding...';
+  try {
+    const r = await fetch(`${API}/songs/`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        title, artist, genre, mood,
+        tempo:       parseFloat(document.getElementById('f-tempo').value),
+        energy:      parseFloat(document.getElementById('f-energy').value)/100,
+        danceability:parseFloat(document.getElementById('f-dance').value)/100,
+        valence:     parseFloat(document.getElementById('f-valence').value)/100,
+        popularity:  parseInt(document.getElementById('f-pop').value),
+      })
+    });
+    if (!r.ok) throw new Error();
+    const song = await r.json();
+    toast(`"${song.title}" added with ID #${song.id}`);
+    clearAddForm();
+  } catch { toast('Failed to add song.', 'err'); }
+  finally { btn.disabled = false; btn.textContent = '＋ Add Song'; }
+}
+
+function clearAddForm() {
+  ['f-title','f-artist'].forEach(id => document.getElementById(id).value='');
+  ['f-genre','f-mood'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('f-tempo').value=120; document.getElementById('v-tempo').textContent='120';
+  document.getElementById('f-energy').value=70; document.getElementById('v-energy').textContent='0.70';
+  document.getElementById('f-dance').value=60;  document.getElementById('v-dance').textContent='0.60';
+  document.getElementById('f-valence').value=50; document.getElementById('v-valence').textContent='0.50';
+  document.getElementById('f-pop').value=50; document.getElementById('v-pop').textContent='50';
+}
+
+// ── Create user ──────────────────────────────────────────────
+// ── Recommend by mood ─────────────────────────────────────────
+async function recByMood() {
+  const mood  = document.getElementById('rm-mood').value;
+  const genre = document.getElementById('rm-genre').value || undefined;
+  const limit = parseInt(document.getElementById('rm-limit').value) || 5;
+  if (!mood) { toast('Please select a mood.', 'err'); return; }
+  const btn = document.getElementById('moodBtn');
+  btn.disabled=true; btn.textContent='Loading...';
+  const res = document.getElementById('moodResults');
+  res.innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+  try {
+    const r = await fetch(`${API}/recommend/mood`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({mood, genre: genre||undefined, limit})
+    });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const songs = await r.json();
+    res.innerHTML = `<div class="results-grid">${songs.map((s,i)=>songCard(s,`#${i+1} Pick`)).join('')}</div>`;
+  } catch(e) { res.innerHTML = emptyState(e.message || 'No songs found for this mood.'); }
+  finally { btn.disabled=false; btn.textContent='Get Picks'; }
+}
+
+// ── Similar songs search ───────────────────────────────────────
+let simSearchTimer = null;
+
+function simSearchInput() {
+  clearTimeout(simSearchTimer);
+  document.getElementById('sim-id').value = '';
+  document.getElementById('seedSongInfo').innerHTML = '';
+  const q = document.getElementById('sim-search').value.trim();
+  if (q.length < 2) { document.getElementById('simDropdown').style.display = 'none'; return; }
+  simSearchTimer = setTimeout(() => fetchSimDropdown(q), 300);
+}
+
+async function fetchSimDropdown(q) {
+  const dropdown = document.getElementById('simDropdown');
+  try {
+    const r = await fetch(`${API}/songs/search/by-title?q=${encodeURIComponent(q)}&limit=8`);
+    const songs = await r.json();
+    if (!songs.length) { dropdown.style.display = 'none'; return; }
+    dropdown.innerHTML = songs.map(s => `
+      <div onclick="selectSimSong(${s.id}, '${s.title.replace(/'/g,"\\'")}', '${s.artist.replace(/'/g,"\\'")}' )"
+        style="padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12px;transition:background .15s;"
+        onmouseover="this.style.background='var(--surface)'" onmouseout="this.style.background='none'">
+        <span style="color:var(--text);font-weight:600;">${s.title}</span>
+        <span style="color:var(--muted);margin-left:8px;">${s.artist}</span>
+        <span style="color:var(--muted);font-size:10px;float:right;margin-top:1px;">${s.genre}</span>
+      </div>`).join('');
+    dropdown.style.display = 'block';
+  } catch { dropdown.style.display = 'none'; }
+}
+
+function selectSimSong(id, title, artist) {
+  document.getElementById('sim-id').value = id;
+  document.getElementById('sim-search').value = `${title} — ${artist}`;
+  document.getElementById('simDropdown').style.display = 'none';
+  document.getElementById('seedSongInfo').innerHTML =
+    `<div style="font-size:11px;color:var(--muted);">
+       Seed: <span style="color:var(--accent);">${title}</span> by ${artist}
+       <span style="color:var(--muted);"> · ID #${id}</span>
+     </div>`;
+}
+
+function simSearchKey(e) {
+  if (e.key === 'Enter') { const f = document.querySelector('#simDropdown div'); if (f) f.click(); }
+}
+
+async function recSimilar() {
+  const id    = parseInt(document.getElementById('sim-id').value);
+  const limit = parseInt(document.getElementById('sim-limit').value) || 5;
+  if (!id) { toast('Search for and select a song first.', 'err'); return; }
+  const btn = document.getElementById('simBtn');
+  btn.disabled=true; btn.textContent='Finding...';
+  const res = document.getElementById('similarResults');
+  res.innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+  try {
+    const r = await fetch(`${API}/recommend/similar/${id}?limit=${limit}`);
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const songs = await r.json();
+    res.innerHTML = `<div class="results-grid">${songs.map((s,i)=>songCard(s,`Match ${i+1}`)).join('')}</div>`;
+  } catch(e) { res.innerHTML = emptyState(e.message || 'Could not find similar songs.'); }
+  finally { btn.disabled=false; btn.textContent='Find Similar'; }
+}
+
+// ── Next Track (stateless) ────────────────────────────────────
+let ntSelectedTracks = []; // [{id, title, artist}]
+let ntSearchTimer = null;
+
+function ntSearchInput() {
+  clearTimeout(ntSearchTimer);
+  const q = document.getElementById('nt-search').value.trim();
+  if (q.length < 2) { document.getElementById('ntDropdown').style.display = 'none'; return; }
+  ntSearchTimer = setTimeout(() => fetchNtDropdown(q), 300);
+}
+
+async function fetchNtDropdown(q) {
+  const dropdown = document.getElementById('ntDropdown');
+  try {
+    const r = await fetch(`${API}/songs/search/by-title?q=${encodeURIComponent(q)}&limit=8`);
+    const songs = await r.json();
+    if (!songs.length) { dropdown.style.display = 'none'; return; }
+    dropdown.innerHTML = songs.map(s => `
+      <div onclick="addNtTrack(${s.id}, '${s.title.replace(/'/g,"\\'")}', '${s.artist.replace(/'/g,"\\'")}' )"
+        style="padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12px;transition:background .15s;"
+        onmouseover="this.style.background='var(--surface)'" onmouseout="this.style.background='none'">
+        <span style="color:var(--text);font-weight:600;">${s.title}</span>
+        <span style="color:var(--muted);margin-left:8px;">${s.artist}</span>
+        <span style="color:var(--muted);font-size:10px;float:right;margin-top:1px;">${s.genre}</span>
+      </div>`).join('');
+    dropdown.style.display = 'block';
+  } catch { dropdown.style.display = 'none'; }
+}
+
+function addNtTrack(id, title, artist) {
+  if (ntSelectedTracks.length >= 5) { toast('Max 5 seed tracks.', 'err'); return; }
+  if (ntSelectedTracks.find(t => t.id === id)) { toast('Already added.', 'err'); return; }
+  ntSelectedTracks.push({id, title, artist});
+  document.getElementById('nt-search').value = '';
+  document.getElementById('ntDropdown').style.display = 'none';
+  renderNtTracks();
+}
+
+function removeNtTrack(id) {
+  ntSelectedTracks = ntSelectedTracks.filter(t => t.id !== id);
+  renderNtTracks();
+}
+
+function renderNtTracks() {
+  const el = document.getElementById('ntSelectedTracks');
+  if (!ntSelectedTracks.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:11px;font-style:italic;">No tracks added yet — search above to add some</div>';
+    return;
+  }
+  el.innerHTML = ntSelectedTracks.map((t, i) => `
+    <div style="display:flex;align-items:center;gap:10px;background:var(--surface);
+                border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
+      <span style="color:var(--muted);font-size:11px;min-width:16px;">${i+1}</span>
+      <div style="flex:1;">
+        <span style="color:var(--text);font-weight:600;font-size:12px;">${t.title}</span>
+        <span style="color:var(--muted);font-size:11px;margin-left:8px;">${t.artist}</span>
+      </div>
+      <button onclick="removeNtTrack(${t.id})"
+        style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 4px;
+               transition:color .15s;" onmouseover="this.style.color='var(--warn)'" onmouseout="this.style.color='var(--muted)'">✕</button>
+    </div>`).join('');
+}
+
+function ntSearchKey(e) {
+  if (e.key === 'Enter') { const f = document.querySelector('#ntDropdown div'); if (f) f.click(); }
+}
+
+async function recNextTrack() {
+  if (!ntSelectedTracks.length) { toast('Add at least one seed track.', 'err'); return; }
+  const mood  = document.getElementById('nt-mood').value || undefined;
+  const genre = document.getElementById('nt-genre').value || undefined;
+  const limit = parseInt(document.getElementById('nt-limit').value) || 5;
+  const btn   = document.getElementById('ntBtn');
+  btn.disabled=true; btn.textContent='Finding...';
+  const res = document.getElementById('ntResults');
+  res.innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+  try {
+    const r = await fetch(`${API}/recommend/next`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ track_ids: ntSelectedTracks.map(t=>t.id), mood, genre, limit })
+    });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const songs = await r.json();
+    res.innerHTML = `<div class="results-grid">${songs.map((s,i)=>songCard(s,`Next #${i+1}`)).join('')}</div>`;
+  } catch(e) { res.innerHTML = emptyState(e.message || 'Could not find next tracks.'); }
+  finally { btn.disabled=false; btn.textContent='⏭ Get Next'; }
+}
+
+
+// ── Spotify Integration ───────────────────────────────────────
+let pendingTrack = null;
+
+async function checkSpotify() {
+  // Probe /spotify/search — only exists when USE_SPOTIFY=True in config.py
+  try {
+    const r = await fetch('/spotify/search?q=test&limit=1', { signal: AbortSignal.timeout(4000) });
+    const enabled = r.status !== 404;
+    const dot = document.getElementById('spotifyStatusDot');
+    const txt = document.getElementById('spotifyStatusText');
+    document.getElementById('spotifyNavSection').style.display = enabled ? '' : 'none';
+    document.getElementById('spotifyNavBtn').style.display    = enabled ? '' : 'none';
+    if (enabled) {
+      dot.style.background = '#1db954';
+      dot.style.boxShadow  = '0 0 8px #1db954';
+      txt.textContent = 'SPOTIFY CONNECTED';
+    } else {
+      dot.style.background = 'var(--muted)';
+      dot.style.boxShadow  = 'none';
+      txt.textContent = 'SPOTIFY DISABLED — set USE_SPOTIFY=True in config.py';
+    }
+  } catch {
+    document.getElementById('spotifyStatusText').textContent = 'SPOTIFY UNAVAILABLE';
+  }
+}
+
+async function spotifySearch() {
+  const q = document.getElementById('sp-query').value.trim();
+  if (!q) { toast('Enter a search query.', 'err'); return; }
+  const btn = document.getElementById('spSearchBtn');
+  btn.disabled = true; btn.textContent = 'Searching...';
+  const res = document.getElementById('spotifyResults');
+  res.innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+  try {
+    const r = await fetch(`/spotify/search?q=${encodeURIComponent(q)}&limit=8`);
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const tracks = await r.json();
+    res.innerHTML = `<div class="results-grid">${tracks.map(t => spotifyTrackCard(t)).join('')}</div>`;
+  } catch(e) {
+    res.innerHTML = `<div class="empty"><div class="empty-icon">🟢</div><div class="empty-text">${e.message}</div></div>`;
+  }
+  finally { btn.disabled=false; btn.textContent='Search'; }
+}
+
+function spotifyTrackCard(t) {
+  return `
+    <div class="song-card" style="border-color:rgba(29,185,84,.2);">
+      ${t.album_art ? `<img src="${t.album_art}" style="width:100%;height:100px;object-fit:cover;border-radius:6px;margin-bottom:10px;" onerror="this.style.display='none'"/>` : ''}
+      <div class="song-title">${t.title}</div>
+      <div class="song-artist">${t.artist}${t.album ? ` · <span style="color:var(--muted)">${t.album}</span>` : ''}</div>
+      <div style="margin:8px 0;font-size:10px;color:var(--muted);">
+        ${t.release_year ? `${t.release_year} · ` : ''}Pop. ${t.popularity}
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:6px;background:#1db954;color:#000;" onclick="openImport(${JSON.stringify(t).replace(/"/g,'&quot;')})">
+        ＋ Import to NextTrack
+      </button>
+    </div>`;
+}
+
+function openImport(track) {
+  pendingTrack = track;
+  document.getElementById('imp-art').src    = track.album_art || '';
+  document.getElementById('imp-title').textContent  = track.title;
+  document.getElementById('imp-artist').textContent = track.artist;
+  // Pre-fill with estimated features from Spotify genre mapping
+  const tempo   = Math.round(track.tempo || 120);
+  const energy  = Math.round((track.energy  || 0.7) * 100);
+  const dance   = Math.round((track.danceability || 0.6) * 100);
+  const valence = Math.round((track.valence || 0.5) * 100);
+  document.getElementById('imp-genre').value   = (track.genre || '');
+  document.getElementById('imp-mood').value    = (track.mood  || '');
+  document.getElementById('imp-tempo').value   = tempo;   document.getElementById('iv-tempo').textContent   = tempo;
+  document.getElementById('imp-energy').value  = energy;  document.getElementById('iv-energy').textContent  = (energy/100).toFixed(2);
+  document.getElementById('imp-dance').value   = dance;   document.getElementById('iv-dance').textContent   = (dance/100).toFixed(2);
+  document.getElementById('imp-valence').value = valence; document.getElementById('iv-valence').textContent = (valence/100).toFixed(2);
+  const overlay = document.getElementById('importOverlay');
+  overlay.style.display = 'flex';
+}
+
+function closeImport() {
+  document.getElementById('importOverlay').style.display = 'none';
+  pendingTrack = null;
+}
+
+async function confirmImport() {
+  const genre = document.getElementById('imp-genre').value;
+  const mood  = document.getElementById('imp-mood').value;
+  if (!genre || !mood) { toast('Please select genre and mood.', 'err'); return; }
+  const btn = document.getElementById('confirmBtn');
+  btn.disabled = true; btn.textContent = 'Importing...';
+  try {
+    const r = await fetch('/spotify/import', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        spotify_id:   pendingTrack.spotify_id,
+        title:        pendingTrack.title,
+        artist:       pendingTrack.artist,
+        popularity:   pendingTrack.popularity,
+        genre, mood,
+        tempo:        parseFloat(document.getElementById('imp-tempo').value),
+        energy:       parseFloat(document.getElementById('imp-energy').value)/100,
+        danceability: parseFloat(document.getElementById('imp-dance').value)/100,
+        valence:      parseFloat(document.getElementById('imp-valence').value)/100,
+      })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || 'Import failed');
+    toast(`"${pendingTrack.title}" imported!`);
+    closeImport();
+  } catch(e) { toast(e.message, 'err'); }
+  finally { btn.disabled=false; btn.textContent='Import Track'; }
+}
+
+// Close overlay on background click
+document.getElementById('importOverlay').addEventListener('click', function(e) {
+  if (e.target === this) closeImport();
+});
+
+// Close preview modal on Escape key
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closePreviewModal();
+});
+
+// Load songs on first open
+loadSongs();
+</script>
+
+<!-- ── Spotify Preview Modal ── -->
+<!-- Backdrop — clicking this always closes -->
+<div id="previewModalBackdrop"
+  onclick="closePreviewModal()"
+  style="display:none;opacity:0;position:fixed;inset:0;background:rgba(0,0,0,.75);
+         z-index:500;transition:opacity .2s ease;backdrop-filter:blur(4px);cursor:pointer;">
+</div>
+<!-- Content box — sits on top, clicks here do NOT close -->
+<div id="previewModal"
+  style="display:none;opacity:0;position:fixed;inset:0;
+         z-index:501;align-items:center;justify-content:center;
+         pointer-events:none;">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;
+              padding:28px;width:360px;max-width:92vw;position:relative;
+              box-shadow:0 24px 64px rgba(0,0,0,.6);pointer-events:all;">
+    <!-- Close button -->
+    <button onclick="closePreviewModal()"
+      style="position:absolute;top:14px;right:14px;background:none;border:none;
+             color:var(--muted);font-size:18px;cursor:pointer;line-height:1;padding:4px 8px;
+             border-radius:6px;transition:color .15s;"
+      onmouseover="this.style.color='var(--text)'"
+      onmouseout="this.style.color='var(--muted)'">✕</button>
+    <!-- Track info -->
+    <div style="margin-bottom:16px;padding-right:32px;">
+      <div id="previewModalTitle"
+        style="font-family:var(--display);font-size:15px;font-weight:700;
+               white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+      <div id="previewModalArtist"
+        style="color:var(--muted);font-size:12px;margin-top:4px;
+               white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+    </div>
+    <!-- Embed -->
+    <div id="previewModalEmbed"></div>
+    <div style="margin-top:12px;font-size:10px;color:var(--muted);text-align:center;letter-spacing:.5px;">
+      30-second preview via Spotify · Click outside or press Esc to close
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
